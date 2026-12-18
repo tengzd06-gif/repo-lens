@@ -13,7 +13,9 @@ def ensure_runtime_dirs(db_path: Path = DB_PATH, clone_dir: Path = TMP_CLONE_DIR
 
 def init_db(db_path: Path = DB_PATH) -> None:
     ensure_runtime_dirs(db_path=db_path)
-    with sqlite3.connect(db_path) as conn:
+    with sqlite3.connect(db_path, timeout=30.0) as conn:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA busy_timeout=5000;")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS reports (
@@ -33,8 +35,9 @@ def init_db(db_path: Path = DB_PATH) -> None:
 @contextmanager
 def get_connection(db_path: Path = DB_PATH) -> Iterator[sqlite3.Connection]:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, timeout=30.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=5000;")
     try:
         yield conn
     finally:

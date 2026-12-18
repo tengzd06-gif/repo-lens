@@ -44,7 +44,7 @@
   - 后端：Python (`uv`) + FastAPI + Uvicorn + SQLite（标准库 `sqlite3`）+ OpenAI 兼容协议（支持自定义 Base URL / API Key / Model）
   - 目录结构：`frontend/`（前端单页工作台）、`backend/`（FastAPI 服务、SQLite 存储与 Agent 引擎）、`backend/data/`（本地 SQLite 数据库与临时浅克隆目录，均不入 Git）
 - 启动命令：
-  - 后端：`cd backend && uv run uvicorn app.main:app --reload --port 8000`
+  - 后端：`cd backend && uv run uvicorn app.main:app --reload --reload-dir app --port 8000`
   - 前端：`cd frontend && npm run dev`
 - 检查命令（类型 / Lint / 测试）：
   - 后端：`cd backend && uv run ruff check .` 与 `uv run pytest`
