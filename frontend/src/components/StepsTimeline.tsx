@@ -8,12 +8,14 @@ import {
   GitFork,
   Loader2,
   SearchCode,
+  X,
 } from "lucide-react";
 import type { AgentStep } from "../types/report";
 
 interface StepsTimelineProps {
   steps: AgentStep[];
   isRunning: boolean;
+  onClose?: () => void;
 }
 
 function StepIcon({ type }: { type: string }) {
@@ -48,7 +50,7 @@ function formatTime(iso: string): string {
   });
 }
 
-export function StepsTimeline({ steps, isRunning }: StepsTimelineProps) {
+export function StepsTimeline({ steps, isRunning, onClose }: StepsTimelineProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -58,14 +60,15 @@ export function StepsTimeline({ steps, isRunning }: StepsTimelineProps) {
   }, [steps.length, isRunning]);
 
   return (
-    <section className="col-span-4 flex min-h-0 flex-col border-r border-slate-200 bg-white">
+    <section className={`timeline flex min-h-0 flex-col border-r border-slate-200 ${onClose ? "drawer" : ""}`}>
       <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-2.5">
         <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-          Agent 检索与思考步骤
+          检索过程
         </span>
         <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
           {isRunning && <Loader2 className="h-3 w-3 animate-spin text-slate-600" />}
           {steps.length > 0 ? `共 ${steps.length} 步` : "等待启动"}
+          {onClose && <button type="button" aria-label="关闭检索过程" onClick={onClose} className="p-2"><X size={16} /></button>}
         </span>
       </div>
 

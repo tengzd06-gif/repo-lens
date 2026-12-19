@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  GitBranch,
+  ArrowUpRight,
+  Github,
   History,
-  Settings,
-  Sparkles,
+  Settings2,
   Square,
   X,
 } from "lucide-react";
@@ -14,6 +14,7 @@ import {
   fetchReports,
   streamAnalyzeRepository,
 } from "./api/client";
+import { BookLogo } from "./components/BookArt";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import { ReportView } from "./components/ReportView";
 import { StepsTimeline } from "./components/StepsTimeline";
@@ -61,7 +62,7 @@ export default function App() {
       setMarkdown(detail.markdown_content);
       setErrorMessage(
         detail.status === "failed" && !detail.markdown_content
-          ? "该次历史任务未能完成，可在左侧查看失败步骤。"
+          ? "该次历史任务未能完成，可查看失败步骤。"
           : null
       );
     } catch (err: unknown) {
@@ -215,92 +216,67 @@ export default function App() {
   };
 
   const completed = Boolean(markdown) && !isRunning;
+  const showSteps = !completed && (isRunning || steps.length > 0);
   const tokenCount = completed
     ? steps.find((step) => step.type === "report")?.detail.match(/累计消耗\s*(\d+)\s*tokens/i)?.[1]
     : undefined;
 
-  return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
-      {/* Top Bar */}
-      <header className="flex shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 py-3">
-        <div className="flex items-center gap-2 pr-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
-            <GitBranch className="h-4 w-4" />
-          </div>
-          <h1 className="text-base font-semibold tracking-tight">RepoLens</h1>
-        </div>
+  useEffect(() => {
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setSettingsOpen(false);
+      setHistoryOpen(false);
+      setStepsExpanded(false);
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, []);
 
-        <form
-          className="flex flex-1 items-center gap-2"
-          onSubmit={(e) => {
-            void handleStartAnalysis(e);
-          }}
-        >
-          <input
-            type="url"
-            value={repoUrl}
-            disabled={isRunning}
-            onChange={(e) => setRepoUrl(e.target.value)}
-            placeholder="输入公开 GitHub 仓库 URL，例如 https://github.com/owner/repo"
-            className="h-9 flex-1 rounded-md border border-slate-300 bg-slate-50 px-3 text-sm outline-none transition focus:border-slate-900 focus:bg-white disabled:opacity-60"
-          />
+  return (
+    <div className="workbench">
+      <header className="topbar">
+        <div className="brand"><BookLogo />RepoLens</div>
+        <form onSubmit={handleStartAnalysis}>
+          <label className="repo-input">
+            <Github size={17} />
+            <input
+              type="url"
+              aria-label="公开 GitHub 仓库 URL"
+              value={repoUrl}
+              disabled={isRunning}
+              onChange={(e) => setRepoUrl(e.target.value)}
+              placeholder="输入公开 GitHub 仓库 URL"
+            />
+          </label>
           {isRunning ? (
-            <button
-              type="button"
-              onClick={handleStopAnalysis}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-rose-600 px-4 text-sm font-medium text-white transition hover:bg-rose-700"
-            >
-              <Square className="h-3.5 w-3.5 fill-current" />
-              停止
+            <button key="stop" className="primary" type="button" onClick={handleStopAnalysis}>
+              <Square size={14} fill="currentColor" />停止
             </button>
           ) : (
-            <button
-              type="submit"
-              disabled={!repoUrl.trim() || !health}
-              title={!health ? "请先启动本地后端服务" : "开始拆解仓库"}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-slate-900 px-4 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Sparkles className="h-4 w-4" />
-              开始拆解
+            <button key="run" className="primary" type="submit" disabled={!repoUrl.trim() || !health}
+              title={!health ? "请先启动本地后端服务" : "开始拆解仓库"}>
+              开始拆解<ArrowUpRight size={16} />
             </button>
           )}
         </form>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={isRunning}
-            onClick={() => {
-              setHistoryOpen(true);
-              void refreshHistory(false);
-            }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <History className="h-4 w-4" />
-            历史
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-          >
-            <Settings className="h-4 w-4" />
-            API 设置
-            {!settings.apiKey && (
-              <span className="h-2 w-2 rounded-full bg-amber-500" title="尚未填写 API Key" />
-            )}
-          </button>
-        </div>
+        <button type="button" disabled={isRunning} onClick={() => {
+          setHistoryOpen(true);
+          void refreshHistory(false);
+        }}>
+          <History size={16} />历史
+        </button>
+        <button type="button" onClick={() => setSettingsOpen(true)}>
+          <Settings2 size={16} />API 设置
+          {!settings.apiKey && <span className="size-1.5 rounded-full bg-amber-600" title="尚未填写 API Key" />}
+        </button>
       </header>
 
-      {/* Main Split Workbench */}
-      <main className="grid min-h-0 flex-1 grid-cols-12">
-        {(!completed || stepsExpanded) && <StepsTimeline steps={steps} isRunning={isRunning} />}
+      <main className="workspace">
+        {showSteps && <StepsTimeline steps={steps} isRunning={isRunning} />}
         <ReportView
-          stepsExpanded={stepsExpanded}
-          onToggleSteps={() => setStepsExpanded((expanded) => !expanded)}
-          stepCount={steps.length}
+          reportId={activeReportId}
+          onToggleSteps={() => setStepsExpanded(true)}
+          steps={steps}
           tokenCount={tokenCount}
           repoName={activeRepoName}
           repoUrl={activeRepoUrl}
@@ -309,6 +285,13 @@ export default function App() {
           errorMessage={errorMessage}
         />
       </main>
+
+      {completed && stepsExpanded && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30"
+          onClick={(e) => { if (e.target === e.currentTarget) setStepsExpanded(false); }}>
+          <StepsTimeline steps={steps} isRunning={false} onClose={() => setStepsExpanded(false)} />
+        </div>
+      )}
 
       {/* History Drawer */}
       <HistoryDrawer
@@ -325,8 +308,9 @@ export default function App() {
 
       {/* Settings Drawer */}
       {settingsOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
-          <div className="flex h-full w-full max-w-md flex-col bg-white shadow-xl">
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30"
+          onClick={(e) => { if (e.target === e.currentTarget) setSettingsOpen(false); }}>
+          <div className="drawer flex h-full w-full max-w-md flex-col bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">LLM API 配置（OpenAI 兼容）</h2>
@@ -338,6 +322,7 @@ export default function App() {
               </div>
               <button
                 type="button"
+                aria-label="关闭 API 设置"
                 onClick={() => setSettingsOpen(false)}
                 className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >

@@ -1,0 +1,20 @@
+.fox .foxhead{transform-origin:90px 100px;animation:foxlook 7s ease-in-out infinite}
+.fox .eyes{transform-origin:90px 72px;animation:foxblink 5s infinite}
+.fox .tail{transform-origin:120px 134px;animation:foxwag 4s ease-in-out infinite}
+.fox .spark{transform-origin:168px 38px;animation:foxstar 3s ease-in-out infinite}
+.fox :is(.leaf,.love){opacity:0;transform-origin:88px 130px}
+.fox.busy .leaf{animation:foxflip .8s ease-in-out infinite}
+.fox.busy .foxhead{animation:foxread 1s ease-in-out infinite}
+.fox.busy .tail,.fox.happy .tail{animation-duration:.55s}
+.fox.happy .love{animation:foxlove 1.4s ease-out}
+.fox.happy .foxhead{animation:foxhello 1.35s ease-in-out}
+.chapter, .explanation, .drawer, .sources[open] > :not(summary){animation:foxenter .32s ease-out}
+@keyframes foxlook{0%,64%,100%{transform:rotate(0)}72%,86%{transform:rotate(-6deg) translateY(-3px)}}
+@keyframes foxblink{0%,39%,42%,100%{transform:scaleY(1)}40%,41%{transform:scaleY(.06)}}
+@keyframes foxwag{50%{transform:rotate(9deg)}}
+@keyframes foxstar{50%{opacity:.42;transform:scale(.75) rotate(12deg)}}
+@keyframes foxflip{0%{transform:scaleX(1);opacity:0}20%,80%{opacity:1}50%{transform:scaleX(.1) translateY(-14px)}100%{transform:scaleX(-1);opacity:0}}
+@keyframes foxread{50%{transform:translateY(6px) rotate(4deg)}}
+@keyframes foxlove{0%{opacity:0;transform:translateY(5px)}25%,65%{opacity:1}100%{opacity:0;transform:translateY(-26px)}}
+@keyframes foxhello{20%,55%{transform:translateY(-7px) rotate(-9deg)}38%{transform:translateY(-4px) rotate(4deg)}}
+@keyframes foxenter{from{opacity:.1;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}

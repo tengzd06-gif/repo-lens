@@ -58,8 +58,9 @@ export function HistoryDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
-      <div className="flex h-full w-full max-w-md flex-col bg-white shadow-xl">
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="drawer flex h-full w-full max-w-md flex-col bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">本地历史报告</h2>
@@ -67,6 +68,7 @@ export function HistoryDrawer({
           </div>
           <button
             type="button"
+            aria-label="关闭历史"
             onClick={onClose}
             className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
