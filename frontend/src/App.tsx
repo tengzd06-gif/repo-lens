@@ -1,14 +1,24 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
-  Copy,
-  FileCode2,
   GitBranch,
   History,
   Settings,
   Sparkles,
+  Square,
   X,
 } from "lucide-react";
+import {
+  deleteReportById,
+  fetchHealth,
+  fetchReportDetail,
+  fetchReports,
+  streamAnalyzeRepository,
+} from "./api/client";
+import { HistoryDrawer } from "./components/HistoryDrawer";
+import { ReportView } from "./components/ReportView";
+import { StepsTimeline } from "./components/StepsTimeline";
+import type { AgentStep, HealthResponse, ReportSummary } from "./types/report";
 import {
   DEFAULT_LLM_SETTINGS,
   loadLlmSettings,
@@ -16,30 +26,67 @@ import {
   type LlmSettings,
 } from "./types/settings";
 
-interface HealthResponse {
-  status: string;
-  service: string;
-  db_ready: boolean;
-  max_core_source_files: number;
-}
-
 export default function App() {
   const [repoUrl, setRepoUrl] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [settings, setSettings] = useState<LlmSettings>(() => loadLlmSettings());
   const [savedNotice, setSavedNotice] = useState(false);
+
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
 
+  const [reports, setReports] = useState<ReportSummary[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const [activeReportId, setActiveReportId] = useState<string | null>(null);
+  const [activeRepoName, setActiveRepoName] = useState<string | null>(null);
+  const [activeRepoUrl, setActiveRepoUrl] = useState<string | null>(null);
+  const [steps, setSteps] = useState<AgentStep[]>([]);
+  const [markdown, setMarkdown] = useState("");
+  const [isRunning, setIsRunning] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const abortRef = useRef<AbortController | null>(null);
+
+  const loadReportIntoView = useCallback(async (reportId: string) => {
+    try {
+      const detail = await fetchReportDetail(reportId);
+      setActiveReportId(detail.id);
+      setActiveRepoName(detail.repo_name);
+      setActiveRepoUrl(detail.repo_url);
+      setRepoUrl(detail.repo_url.replace(/\.git$/, ""));
+      setSteps(detail.steps);
+      setMarkdown(detail.markdown_content);
+      setErrorMessage(
+        detail.status === "failed" && !detail.markdown_content
+          ? "该次历史任务未能完成，可在左侧查看失败步骤。"
+          : null
+      );
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : "加载历史报告失败");
+    }
+  }, []);
+
+  const refreshHistory = useCallback(async (autoOpenLatest = false) => {
+    setHistoryLoading(true);
+    try {
+      const items = await fetchReports();
+      setReports(items);
+      if (autoOpenLatest && items.length > 0) {
+        const latestDone = items.find((item) => item.status === "done") ?? items[0];
+        await loadReportIntoView(latestDone.id);
+      }
+    } catch {
+      // backend might not be started yet
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [loadReportIntoView]);
+
   useEffect(() => {
     let active = true;
-    fetch("/api/health")
-      .then(async (res) => {
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-        return (await res.json()) as HealthResponse;
-      })
+    fetchHealth()
       .then((data) => {
         if (active) {
           setHealth(data);
@@ -53,10 +100,13 @@ export default function App() {
         }
       });
 
+    void refreshHistory(true);
+
     return () => {
       active = false;
+      abortRef.current?.abort();
     };
-  }, []);
+  }, [refreshHistory]);
 
   const handleSaveSettings = (event: React.FormEvent) => {
     event.preventDefault();
@@ -68,6 +118,98 @@ export default function App() {
   const handleResetSettings = () => {
     setSettings(DEFAULT_LLM_SETTINGS);
     saveLlmSettings(DEFAULT_LLM_SETTINGS);
+  };
+
+  const handleStopAnalysis = (event: React.MouseEvent<HTMLButtonElement>) => {
+    // Abort may restore the submit button before the click's default action.
+    event.preventDefault();
+    abortRef.current?.abort();
+  };
+
+  const handleStartAnalysis = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmedUrl = repoUrl.trim();
+    if (!trimmedUrl || isRunning) {
+      return;
+    }
+
+    if (!settings.apiKey.trim()) {
+      setErrorMessage("请先在右侧“API 设置”中填写有效的 LLM API Key。");
+      setSettingsOpen(true);
+      return;
+    }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setIsRunning(true);
+    setErrorMessage(null);
+    setSteps([]);
+    setMarkdown("");
+    setActiveReportId(null);
+    setActiveRepoName(null);
+    setActiveRepoUrl(trimmedUrl);
+
+    try {
+      await streamAnalyzeRepository(
+        trimmedUrl,
+        settings,
+        {
+          onInit: (payload) => {
+            setActiveReportId(payload.report_id);
+            setActiveRepoName(payload.repo_name);
+            setActiveRepoUrl(payload.repo_url);
+          },
+          onStep: (payload) => {
+            setSteps((prev) => [...prev, payload.step]);
+          },
+          onReport: (payload) => {
+            setActiveReportId(payload.report_id);
+            setActiveRepoName(payload.repo_name);
+            setActiveRepoUrl(payload.repo_url);
+            setMarkdown(payload.markdown_content);
+          },
+          onError: (payload) => {
+            setErrorMessage(payload.message);
+          },
+        },
+        controller.signal
+      );
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setErrorMessage("已手动中止本次拆解任务。");
+      } else {
+        setErrorMessage(err instanceof Error ? err.message : "请求失败");
+      }
+    } finally {
+      abortRef.current = null;
+      setIsRunning(false);
+      void refreshHistory(false);
+    }
+  };
+
+  const handleSelectHistory = (reportId: string) => {
+    if (isRunning) {
+      return;
+    }
+    setHistoryOpen(false);
+    void loadReportIntoView(reportId);
+  };
+
+  const handleDeleteHistory = async (reportId: string) => {
+    try {
+      await deleteReportById(reportId);
+      setReports((prev) => prev.filter((item) => item.id !== reportId));
+      if (activeReportId === reportId) {
+        setActiveReportId(null);
+        setActiveRepoName(null);
+        setActiveRepoUrl(null);
+        setSteps([]);
+        setMarkdown("");
+      }
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : "删除失败");
+    }
   };
 
   return (
@@ -87,25 +229,37 @@ export default function App() {
         <form
           className="flex flex-1 items-center gap-2"
           onSubmit={(e) => {
-            e.preventDefault();
+            void handleStartAnalysis(e);
           }}
         >
           <input
             type="url"
             value={repoUrl}
+            disabled={isRunning}
             onChange={(e) => setRepoUrl(e.target.value)}
             placeholder="输入公开 GitHub 仓库 URL，例如 https://github.com/owner/repo"
-            className="h-9 flex-1 rounded-md border border-slate-300 bg-slate-50 px-3 text-sm outline-none transition focus:border-slate-900 focus:bg-white"
+            className="h-9 flex-1 rounded-md border border-slate-300 bg-slate-50 px-3 text-sm outline-none transition focus:border-slate-900 focus:bg-white disabled:opacity-60"
           />
-          <button
-            type="submit"
-            disabled
-            title="拆解流水线将在下一步接入"
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-slate-900 px-4 text-sm font-medium text-white opacity-60 cursor-not-allowed"
-          >
-            <Sparkles className="h-4 w-4" />
-            开始拆解
-          </button>
+          {isRunning ? (
+            <button
+              type="button"
+              onClick={handleStopAnalysis}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-rose-600 px-4 text-sm font-medium text-white transition hover:bg-rose-700"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+              停止
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!repoUrl.trim() || !health}
+              title={!health ? "请先启动本地后端服务" : "开始拆解仓库"}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-slate-900 px-4 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Sparkles className="h-4 w-4" />
+              开始拆解
+            </button>
+          )}
         </form>
 
         <div className="flex items-center gap-2">
@@ -127,12 +281,20 @@ export default function App() {
 
           <button
             type="button"
-            disabled
-            title="历史报告面板将在后续步骤接入"
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-500 opacity-60 cursor-not-allowed"
+            disabled={isRunning}
+            onClick={() => {
+              setHistoryOpen(true);
+              void refreshHistory(false);
+            }}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <History className="h-4 w-4" />
             历史
+            {reports.length > 0 && (
+              <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
+                {reports.length}
+              </span>
+            )}
           </button>
 
           <button
@@ -151,46 +313,28 @@ export default function App() {
 
       {/* Main Split Workbench */}
       <main className="grid min-h-0 flex-1 grid-cols-12">
-        {/* Left Panel: Agent Steps Stream */}
-        <section className="col-span-4 flex min-h-0 flex-col border-r border-slate-200 bg-white">
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Agent 检索与思考步骤
-            </span>
-            <span className="text-xs text-slate-400">待接入 SSE 流</span>
-          </div>
-          <div className="flex flex-1 flex-col items-center justify-center p-6 text-center text-slate-400">
-            <FileCode2 className="mb-2 h-8 w-8 stroke-[1.5]" />
-            <p className="text-sm font-medium text-slate-600">暂无运行中的拆解任务</p>
-            <p className="mt-1 max-w-xs text-xs leading-relaxed">
-              后续接入分析引擎后，这里将实时展示浅克隆、文件树过滤、核心源码精读与推理轨迹。
-            </p>
-          </div>
-        </section>
-
-        {/* Right Panel: Single-Page Research Report */}
-        <section className="col-span-8 flex min-h-0 flex-col bg-slate-50">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-2.5">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              单页研究报告
-            </span>
-            <button
-              type="button"
-              disabled
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-400 cursor-not-allowed"
-            >
-              <Copy className="h-3.5 w-3.5" />
-              复制 Markdown
-            </button>
-          </div>
-          <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-slate-400">
-            <p className="text-sm font-medium text-slate-600">报告视图骨架已就绪</p>
-            <p className="mt-1 max-w-md text-xs leading-relaxed">
-              这里将渲染带架构概览、Mermaid 架构图及精确文件路径与行号引用的单页 Markdown 报告。
-            </p>
-          </div>
-        </section>
+        <StepsTimeline steps={steps} isRunning={isRunning} />
+        <ReportView
+          repoName={activeRepoName}
+          repoUrl={activeRepoUrl}
+          markdown={markdown}
+          isRunning={isRunning}
+          errorMessage={errorMessage}
+        />
       </main>
+
+      {/* History Drawer */}
+      <HistoryDrawer
+        open={historyOpen}
+        reports={reports}
+        activeReportId={activeReportId}
+        loading={historyLoading}
+        onClose={() => setHistoryOpen(false)}
+        onSelect={handleSelectHistory}
+        onDelete={(id) => {
+          void handleDeleteHistory(id);
+        }}
+      />
 
       {/* Settings Drawer */}
       {settingsOpen && (
