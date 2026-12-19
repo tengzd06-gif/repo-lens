@@ -1,10 +1,14 @@
 import { useState } from "react";
-import { Check, Copy, ExternalLink, FileText, Loader2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, FileText, Loader2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { MermaidBlock } from "./MermaidBlock";
 
 interface ReportViewProps {
+  stepCount: number;
+  tokenCount?: string;
+  stepsExpanded: boolean;
+  onToggleSteps: () => void;
   repoName: string | null;
   repoUrl: string | null;
   markdown: string;
@@ -13,6 +17,10 @@ interface ReportViewProps {
 }
 
 export function ReportView({
+  stepCount,
+  tokenCount,
+  stepsExpanded,
+  onToggleSteps,
   repoName,
   repoUrl,
   markdown,
@@ -35,8 +43,8 @@ export function ReportView({
   };
 
   return (
-    <section className="col-span-8 flex min-h-0 flex-col bg-slate-50">
-      <div className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5 py-2.5">
+    <section className="col-span-8 flex min-h-0 min-w-0 flex-col bg-slate-50 only:col-span-full">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             单页研究报告
@@ -61,6 +69,20 @@ export function ReportView({
           )}
         </div>
 
+        {markdown && !isRunning && (
+          <button
+            type="button"
+            aria-expanded={stepsExpanded}
+            onClick={onToggleSteps}
+            className="ml-auto inline-flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs tabular-nums text-slate-500 hover:bg-slate-50"
+          >
+            <span>已完成 · {stepCount} 步{tokenCount && ` · 消耗 ${Number(tokenCount).toLocaleString("en-US")} tokens`}</span>
+            <span className="inline-flex items-center gap-0.5 font-medium text-sky-700">
+              {stepsExpanded ? "收起" : "展开"}检索过程
+              {stepsExpanded ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
+            </span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -96,7 +118,7 @@ export function ReportView({
         )}
 
         {markdown ? (
-          <article className="mx-auto max-w-4xl rounded-xl border border-slate-200 bg-white px-8 py-7 shadow-2xs">
+          <article className="mx-auto max-w-6xl rounded-xl border border-slate-200 bg-white px-8 py-7 shadow-2xs">
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
@@ -131,7 +153,7 @@ export function ReportView({
                 ),
                 table: ({ children }) => (
                   <div className="my-4 overflow-x-auto rounded-lg border border-slate-200">
-                    <table className="w-full border-collapse text-left text-xs">{children}</table>
+                    <table className="w-full border-collapse text-left text-xs [&_tr>:first-child]:min-w-28 [&_tr>:first-child]:whitespace-nowrap">{children}</table>
                   </div>
                 ),
                 thead: ({ children }) => <thead className="bg-slate-50">{children}</thead>,

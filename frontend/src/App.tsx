@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Activity,
   GitBranch,
   History,
   Settings,
@@ -43,6 +42,7 @@ export default function App() {
   const [activeRepoName, setActiveRepoName] = useState<string | null>(null);
   const [activeRepoUrl, setActiveRepoUrl] = useState<string | null>(null);
   const [steps, setSteps] = useState<AgentStep[]>([]);
+  const [stepsExpanded, setStepsExpanded] = useState(false);
   const [markdown, setMarkdown] = useState("");
   const [isRunning, setIsRunning] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -57,6 +57,7 @@ export default function App() {
       setActiveRepoUrl(detail.repo_url);
       setRepoUrl(detail.repo_url.replace(/\.git$/, ""));
       setSteps(detail.steps);
+      setStepsExpanded(false);
       setMarkdown(detail.markdown_content);
       setErrorMessage(
         detail.status === "failed" && !detail.markdown_content
@@ -145,6 +146,7 @@ export default function App() {
     setIsRunning(true);
     setErrorMessage(null);
     setSteps([]);
+    setStepsExpanded(false);
     setMarkdown("");
     setActiveReportId(null);
     setActiveRepoName(null);
@@ -212,6 +214,11 @@ export default function App() {
     }
   };
 
+  const completed = Boolean(markdown) && !isRunning;
+  const tokenCount = completed
+    ? steps.find((step) => step.type === "report")?.detail.match(/累计消耗\s*(\d+)\s*tokens/i)?.[1]
+    : undefined;
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
       {/* Top Bar */}
@@ -220,10 +227,7 @@ export default function App() {
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
             <GitBranch className="h-4 w-4" />
           </div>
-          <div>
-            <h1 className="text-sm font-semibold leading-tight">RepoLens</h1>
-            <p className="text-[11px] text-slate-500">本地 GitHub 仓库深度拆解器</p>
-          </div>
+          <h1 className="text-base font-semibold tracking-tight">RepoLens</h1>
         </div>
 
         <form
@@ -263,22 +267,6 @@ export default function App() {
         </form>
 
         <div className="flex items-center gap-2">
-          <div
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-              health
-                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                : "bg-amber-50 text-amber-700 border border-amber-200"
-            }`}
-            title={
-              health
-                ? `SQLite 已就绪 · 上限 ${health.max_core_source_files} 个核心文件`
-                : healthError ?? "检查后端中"
-            }
-          >
-            <Activity className="h-3.5 w-3.5" />
-            {health ? "后端已连接" : "后端未连接"}
-          </div>
-
           <button
             type="button"
             disabled={isRunning}
@@ -290,11 +278,6 @@ export default function App() {
           >
             <History className="h-4 w-4" />
             历史
-            {reports.length > 0 && (
-              <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
-                {reports.length}
-              </span>
-            )}
           </button>
 
           <button
@@ -313,8 +296,12 @@ export default function App() {
 
       {/* Main Split Workbench */}
       <main className="grid min-h-0 flex-1 grid-cols-12">
-        <StepsTimeline steps={steps} isRunning={isRunning} />
+        {(!completed || stepsExpanded) && <StepsTimeline steps={steps} isRunning={isRunning} />}
         <ReportView
+          stepsExpanded={stepsExpanded}
+          onToggleSteps={() => setStepsExpanded((expanded) => !expanded)}
+          stepCount={steps.length}
+          tokenCount={tokenCount}
           repoName={activeRepoName}
           repoUrl={activeRepoUrl}
           markdown={markdown}
@@ -344,6 +331,10 @@ export default function App() {
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">LLM API 配置（OpenAI 兼容）</h2>
                 <p className="text-xs text-slate-500">仅保存在本地浏览器 localStorage，不写入代码库</p>
+                <p className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+                  <span className={`h-1.5 w-1.5 rounded-full ${health ? "bg-emerald-500" : "bg-amber-500"}`} />
+                  {health ? "后端已连接" : healthError ? `后端未连接 · ${healthError}` : "正在检查后端"}
+                </p>
               </div>
               <button
                 type="button"
