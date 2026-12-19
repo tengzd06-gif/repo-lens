@@ -16,8 +16,30 @@ backend/data/
 *.db
 *.db-shm
 *.db-wal
+*.db-journal
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+/output/
+/reports/
+/backend/reports/
+*.report.tmp
+
+# Local credentials and private configuration
 .env
 .env.*
+.envrc
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+api_key*
+api-key*
+apikey*
+secrets.*
+credentials.*
 
 # IDE / OS
 .vscode/
