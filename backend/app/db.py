@@ -29,6 +29,14 @@ def init_db(db_path: Path = DB_PATH) -> None:
             )
             """
         )
+        conn.execute("BEGIN IMMEDIATE")
+        if not any(row[1] == "owner_id" for row in conn.execute("PRAGMA table_info(reports)")):
+            conn.execute("ALTER TABLE reports ADD COLUMN owner_id TEXT")
+        conn.execute("CREATE INDEX IF NOT EXISTS reports_owner ON reports(owner_id, created_at)")
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS history_claim ("
+            "id INTEGER PRIMARY KEY CHECK(id=1), digest TEXT NOT NULL, expires INTEGER NOT NULL)"
+        )
         conn.commit()
 
 

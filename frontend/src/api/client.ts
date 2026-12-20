@@ -9,10 +9,33 @@ import type {
 } from "../types/report";
 import type { LlmSettings } from "../types/settings";
 
-export async function fetchHealth(): Promise<HealthResponse> {
+let startup: Promise<HealthResponse> | undefined;
+
+export function initializeVisitor(): Promise<HealthResponse> {
+  if (!startup) {
+    // Serialize first visits across tabs so they keep the same HttpOnly cookie.
+    startup = navigator.locks
+      ? navigator.locks.request("repolens-visitor", fetchHealth).then(data => data)
+      : fetchHealth();
+  }
+  return startup;
+}
+
+const claimCode = new URLSearchParams(location.hash.slice(1)).get("claim");
+if (claimCode) history.replaceState(null, "", location.pathname + location.search);
+
+async function fetchHealth(): Promise<HealthResponse> {
   const res = await fetch("/api/health");
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
+  }
+  if (claimCode && window.confirm("将升级前的旧报告绑定到当前浏览器？请只在自己的常用浏览器中确认。")) {
+    const result = await fetch("/api/history/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: claimCode }),
+    });
+    if (!result.ok) throw new Error((await result.json()).detail || "旧报告绑定失败");
   }
   return (await res.json()) as HealthResponse;
 }

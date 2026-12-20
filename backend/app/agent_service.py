@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from openai import OpenAI
+from openai import DefaultHttpxClient, OpenAI
 
 from app.config import DB_PATH, MAX_CORE_SOURCE_FILES, TMP_CLONE_DIR
 from app.repo_service import (
@@ -67,8 +67,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "function": {
             "name": "read_file",
             "description": (
-                "按 1-based 行号读取仓库内指定源码文件的内容，"
-                "用于精读核心实现并获取精确行号引用。"
+                "按 1-based 行号读取仓库内指定源码文件的内容，用于精读核心实现并获取精确行号引用。"
             ),
             "parameters": {
                 "type": "object",
@@ -147,9 +146,7 @@ def search_core_files(scan: RepoScanResult, query: str, max_hits: int = MAX_SEAR
                 snippet = line.strip()[:160]
                 hits.append(f"{item.path}:{idx}: {snippet}")
                 if len(hits) >= max_hits:
-                    return (
-                        f"找到至少 {max_hits} 条匹配（已截断）：\n" + "\n".join(hits)
-                    )
+                    return f"找到至少 {max_hits} 条匹配（已截断）：\n" + "\n".join(hits)
 
     if not hits:
         return f"未在核心源码文件中找到包含 `{query}` 的行。"
@@ -203,6 +200,7 @@ def _default_client_factory(config: LlmConfig) -> Any:
         api_key=config.api_key,
         base_url=config.base_url.rstrip("/"),
         timeout=90.0,
+        http_client=DefaultHttpxClient(follow_redirects=False, trust_env=False),
     )
 
 
@@ -210,6 +208,7 @@ def stream_analyze_repository(
     repo_url: str,
     llm_config: LlmConfig,
     *,
+    owner_id: str,
     db_path: Path = DB_PATH,
     clone_base_dir: Path = TMP_CLONE_DIR,
     max_core_files: int = MAX_CORE_SOURCE_FILES,
@@ -231,27 +230,30 @@ def stream_analyze_repository(
         yield {"event": "error", "data": {"message": str(exc)}}
         return
 
-    record = create_report(normalized_url, repo_name, db_path=db_path)
+    record = create_report(normalized_url, repo_name, owner_id=owner_id, db_path=db_path)
     steps: list[dict[str, Any]] = []
     scan: RepoScanResult | None = None
 
+    def redact(text: str) -> str:
+        return text.replace(llm_config.api_key, "[已隐藏]")
+
     def emit_step(step_type: str, title: str, detail: str = "") -> dict[str, Any]:
-        step = _make_step(step_type, title, detail)
+        step = _make_step(step_type, redact(title), redact(detail))
         steps.append(step)
-        update_report(record.id, steps=steps, db_path=db_path)
+        update_report(record.id, steps=steps, owner_id=owner_id, db_path=db_path)
         return {"event": "step", "data": {"report_id": record.id, "step": step}}
 
-    yield {
-        "event": "init",
-        "data": {
-            "report_id": record.id,
-            "repo_url": normalized_url,
-            "repo_name": repo_name,
-            "created_at": record.created_at,
-        },
-    }
-
+    finished = False
     try:
+        yield {
+            "event": "init",
+            "data": {
+                "report_id": record.id,
+                "repo_url": normalized_url,
+                "repo_name": repo_name,
+                "created_at": record.created_at,
+            },
+        }
         yield emit_step("clone", f"正在浅克隆仓库 {repo_name}", normalized_url)
         scan = scanner(
             normalized_url,
@@ -369,6 +371,7 @@ def stream_analyze_repository(
         if not final_markdown:
             raise RuntimeError("模型未返回有效的报告内容。")
 
+        final_markdown = redact(final_markdown)
         token_note = f"，累计消耗 {total_tokens} tokens" if total_tokens > 0 else ""
         yield emit_step(
             "report",
@@ -380,8 +383,10 @@ def stream_analyze_repository(
             status="done",
             steps=steps,
             markdown_content=final_markdown,
+            owner_id=owner_id,
             db_path=db_path,
         )
+        finished = True
         yield {
             "event": "report",
             "data": {
@@ -393,9 +398,13 @@ def stream_analyze_repository(
             },
         }
     except Exception as exc:
-        err_msg = str(exc)
+        if isinstance(exc, RepoError):
+            err_msg = redact(str(exc))
+        else:
+            status = getattr(exc, "status_code", None)
+            suffix = f"（HTTP {status}）" if isinstance(status, int) else ""
+            err_msg = f"分析失败{suffix}，请检查 API Key、模型和服务连接后重试。"
         yield emit_step("error", "拆解任务失败", err_msg)
-        update_report(record.id, status="failed", steps=steps, db_path=db_path)
         yield {
             "event": "error",
             "data": {"report_id": record.id, "message": err_msg},
@@ -403,6 +412,10 @@ def stream_analyze_repository(
     finally:
         if scan is not None:
             remove_dir_safe(scan.clone_path)
+        if not finished:
+            update_report(
+                record.id, status="failed", steps=steps, owner_id=owner_id, db_path=db_path
+            )
 
 
 def format_sse(event: str, data: dict[str, Any]) -> str:

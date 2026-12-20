@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import {
   deleteReportById,
-  fetchHealth,
+  initializeVisitor,
   fetchReportDetail,
   fetchReports,
   streamAnalyzeRepository,
@@ -79,8 +79,8 @@ export default function App() {
         const latestDone = items.find((item) => item.status === "done") ?? items[0];
         await loadReportIntoView(latestDone.id);
       }
-    } catch {
-      // backend might not be started yet
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "加载历史报告失败");
     } finally {
       setHistoryLoading(false);
     }
@@ -88,21 +88,22 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    fetchHealth()
+    initializeVisitor()
       .then((data) => {
         if (active) {
           setHealth(data);
           setHealthError(null);
+          void refreshHistory(true);
         }
       })
       .catch((err: unknown) => {
         if (active) {
           setHealth(null);
+          setErrorMessage(err instanceof Error ? err.message : "无法连接后端");
           setHealthError(err instanceof Error ? err.message : "无法连接后端");
         }
       });
 
-    void refreshHistory(true);
 
     return () => {
       active = false;
@@ -314,7 +315,7 @@ export default function App() {
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">LLM API 配置（OpenAI 兼容）</h2>
-                <p className="text-xs text-slate-500">仅保存在本地浏览器 localStorage，不写入代码库</p>
+                <p className="text-xs text-slate-500">请使用自己的 Key。设置保存在此浏览器，拆解时经后端发送给模型服务。</p>
                 <p className="mt-2 flex items-center gap-2 text-xs text-slate-500">
                   <span className={`h-1.5 w-1.5 rounded-full ${health ? "bg-emerald-500" : "bg-amber-500"}`} />
                   {health ? "后端已连接" : healthError ? `后端未连接 · ${healthError}` : "正在检查后端"}

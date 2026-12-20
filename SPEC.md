@@ -3,7 +3,7 @@
 > 所有模型与工具在修改代码前先读本文件。需求变更先改这里，再写代码。
 
 ## 1. 给谁用
-- 目标用户：独立开发者 / 工程师自己
+- 目标用户：独立开发者及免登录访客，每人使用自己的模型 API Key。
 - 使用场景：拿到一个陌生公开 GitHub 仓库（中小型，核心源码文件 < 200 个）时，快速吃透其整体架构、项目入口、核心调用链路与关键模块实现。
 
 ## 2. 第一版核心功能（只做这 1 个闭环）
@@ -32,11 +32,12 @@
 
 ## 5. 数据存哪
 - 存储方案：
-  - 报告与任务状态：本地单文件 SQLite 数据库。
+  - 报告与任务状态保存在服务端 SQLite。通过 HttpOnly Cookie 区分浏览器，按 owner_id 限制所有读写，清除 Cookie 后无法自动找回。升级前的记录默认封存，仅凭管理员在本机生成的一次性凭证绑定。
+  - 单进程限制浏览器、来源 IP 和整体请求频率，拆解与扫描共享并发上限。模型地址使用可信 HTTPS 列表。上线前网关需支持 HTTPS、透传 Cookie 和 Set-Cookie、替换不可信的转发头并传入真实 IP。
   - LLM API Key 等个人配置：浏览器 `localStorage`（或本地配置文件），仅在请求时使用，不硬编码进仓库。
   - 浅克隆源码：本地临时工作目录（支持任务结束后或手动一键清理）。
 - 核心数据结构：
-  - `reports`：`id`、`repo_url`、`repo_name`、`status`（running / done / failed）、`steps_json`（Agent 检索思考步骤）、`markdown_content`、`created_at`。
+  - `reports`：`id`、`owner_id`、`repo_url`、`repo_name`、`status`（running / done / failed）、`steps_json`（Agent 检索思考步骤）、`markdown_content`、`created_at`。
 
 ## 6. 技术栈与运行方式
 - 技术栈：

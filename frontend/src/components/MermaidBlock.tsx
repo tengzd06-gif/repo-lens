@@ -10,7 +10,7 @@ function ensureMermaidInit() {
   mermaid.initialize({
     startOnLoad: false,
     theme: "neutral",
-    securityLevel: "loose",
+    securityLevel: "strict",
     fontFamily: "ui-sans-serif, system-ui, -apple-system, sans-serif",
   });
   mermaidInitialized = true;

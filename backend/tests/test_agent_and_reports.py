@@ -43,7 +43,9 @@ def _make_tool_call(call_id: str, name: str, arguments: dict[str, Any]) -> Any:
 
 def test_report_store_crud(tmp_path: Path) -> None:
     db_file = tmp_path / "reports.db"
-    created = create_report("https://github.com/demo/app.git", "demo/app", db_path=db_file)
+    created = create_report(
+        "https://github.com/demo/app.git", "demo/app", owner_id="test", db_path=db_file
+    )
     assert created.status == "running"
 
     update_report(
@@ -51,21 +53,22 @@ def test_report_store_crud(tmp_path: Path) -> None:
         status="done",
         steps=[{"type": "scan", "title": "done"}],
         markdown_content="# Demo Report",
+        owner_id="test",
         db_path=db_file,
     )
 
-    loaded = get_report(created.id, db_path=db_file)
+    loaded = get_report(created.id, owner_id="test", db_path=db_file)
     assert loaded is not None
     assert loaded.status == "done"
     assert loaded.markdown_content == "# Demo Report"
     assert len(loaded.steps) == 1
 
-    all_reports = list_reports(db_path=db_file)
+    all_reports = list_reports(owner_id="test", db_path=db_file)
     assert len(all_reports) == 1
     assert all_reports[0].id == created.id
 
-    assert delete_report(created.id, db_path=db_file) is True
-    assert get_report(created.id, db_path=db_file) is None
+    assert delete_report(created.id, owner_id="test", db_path=db_file) is True
+    assert get_report(created.id, owner_id="test", db_path=db_file) is None
 
 
 def test_stream_analyze_repository_runs_tool_loop_persists_and_cleans_up(tmp_path: Path) -> None:
@@ -109,6 +112,7 @@ def test_stream_analyze_repository_runs_tool_loop_persists_and_cleans_up(tmp_pat
         stream_analyze_repository(
             "https://github.com/demo/hello",
             LlmConfig(base_url="https://api.example.com/v1", api_key="sk-test", model="test-model"),
+            owner_id="test",
             db_path=db_file,
             clone_base_dir=tmp_path / "clones",
             client_factory=lambda _cfg: fake_client,
@@ -131,7 +135,7 @@ def test_stream_analyze_repository_runs_tool_loop_persists_and_cleans_up(tmp_pat
 
     # Verify SQLite persistence
     report_id = events[0]["data"]["report_id"]
-    stored = get_report(report_id, db_path=db_file)
+    stored = get_report(report_id, owner_id="test", db_path=db_file)
     assert stored is not None
     assert stored.status == "done"
     assert "```mermaid" in stored.markdown_content

@@ -68,6 +68,8 @@ def _row_to_record(row: Any) -> ReportRecord:
 def create_report(
     repo_url: str,
     repo_name: str,
+    *,
+    owner_id: str,
     db_path: Path = DB_PATH,
 ) -> ReportRecord:
     init_db(db_path)
@@ -76,12 +78,12 @@ def create_report(
     _execute_write_with_retry(
         db_path,
         """
-        INSERT INTO reports (
+        INSERT INTO reports (owner_id,
             id, repo_url, repo_name, status, steps_json, markdown_content, created_at
         )
-        VALUES (?, ?, ?, 'running', '[]', '', ?)
+        VALUES (?, ?, ?, ?, 'running', '[]', '', ?)
         """,
-        (report_id, repo_url, repo_name, created_at),
+        (owner_id, report_id, repo_url, repo_name, created_at),
     )
     return ReportRecord(
         id=report_id,
@@ -100,6 +102,7 @@ def update_report(
     status: str | None = None,
     steps: list[dict[str, Any]] | None = None,
     markdown_content: str | None = None,
+    owner_id: str,
     db_path: Path = DB_PATH,
 ) -> None:
     fields: list[str] = []
@@ -117,48 +120,46 @@ def update_report(
     if not fields:
         return
 
-    values.append(report_id)
+    values.extend((report_id, owner_id))
     _execute_write_with_retry(
         db_path,
-        f"UPDATE reports SET {', '.join(fields)} WHERE id = ?",
+        f"UPDATE reports SET {', '.join(fields)} WHERE id = ? AND owner_id = ?",
         values,
     )
 
 
-def list_reports(limit: int = 50, db_path: Path = DB_PATH) -> list[ReportRecord]:
-    init_db(db_path)
+def list_reports(limit: int = 50, *, owner_id: str, db_path: Path = DB_PATH) -> list[ReportRecord]:
     with get_connection(db_path) as conn:
         rows = conn.execute(
             """
             SELECT id, repo_url, repo_name, status, steps_json, markdown_content, created_at
             FROM reports
+            WHERE owner_id = ?
             ORDER BY created_at DESC
             LIMIT ?
             """,
-            (limit,),
+            (owner_id, limit),
         ).fetchall()
     return [_row_to_record(row) for row in rows]
 
 
-def get_report(report_id: str, db_path: Path = DB_PATH) -> ReportRecord | None:
-    init_db(db_path)
+def get_report(report_id: str, *, owner_id: str, db_path: Path = DB_PATH) -> ReportRecord | None:
     with get_connection(db_path) as conn:
         row = conn.execute(
             """
             SELECT id, repo_url, repo_name, status, steps_json, markdown_content, created_at
             FROM reports
-            WHERE id = ?
+            WHERE id = ? AND owner_id = ?
             """,
-            (report_id,),
+            (report_id, owner_id),
         ).fetchone()
     return _row_to_record(row) if row is not None else None
 
 
-def delete_report(report_id: str, db_path: Path = DB_PATH) -> bool:
-    init_db(db_path)
+def delete_report(report_id: str, *, owner_id: str, db_path: Path = DB_PATH) -> bool:
     rowcount = _execute_write_with_retry(
         db_path,
-        "DELETE FROM reports WHERE id = ?",
-        (report_id,),
+        "DELETE FROM reports WHERE id = ? AND owner_id = ?",
+        (report_id, owner_id),
     )
     return rowcount > 0

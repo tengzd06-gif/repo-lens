@@ -63,8 +63,8 @@ export function HistoryDrawer({
       <div className="drawer flex h-full w-full max-w-md flex-col bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">本地历史报告</h2>
-            <p className="text-xs text-slate-500">来自本地 SQLite，点击即可回放步骤与报告</p>
+            <h2 className="text-sm font-semibold text-slate-900">此浏览器的历史报告</h2>
+            <p className="text-xs text-slate-500">报告保存在服务器，清除 Cookie 后将无法找回。</p>
           </div>
           <button
             type="button"
