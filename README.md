@@ -1,12 +1,36 @@
-# RepoLens
+<p align="center">
+  <a href="https://repolens.go.altare.global/">
+    <img src="docs/images/banner.png" alt="RepoLens · 把陌生的 GitHub 仓库变成带架构图和源码行号的中文阅读指南 · 在线体验 · 免注册免登录 · 自备 API Key" width="100%">
+  </a>
+</p>
 
-**把陌生的 GitHub 仓库变成一份带架构图和源码行号的中文阅读指南。**
+<p align="center">
+  <a href="https://repolens.go.altare.global/"><img alt="在线体验 RepoLens" src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-%E2%86%97-B64720?style=flat&amp;labelColor=352E27"></a>
+  <img alt="Python 3.12+" src="https://img.shields.io/badge/Python-3.12%2B-855033?style=flat&amp;labelColor=352E27">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-855033?style=flat&amp;labelColor=352E27">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-476757?style=flat">
+</p>
 
-**[在线体验 RepoLens ↗](https://repolens.go.altare.global/)** · [配置模型](#配置模型) · [第一次拆解](#第一次拆解) · [使用限制](#使用限制) · [本地安装](#安装与启动) · [常见问题](#常见问题)
+<h1 align="center">RepoLens</h1>
+
+<p align="center">
+  <strong>把陌生的 GitHub 仓库变成一份带架构图和源码行号的中文阅读指南。</strong>
+</p>
+
+<p align="center">
+  <strong><a href="https://repolens.go.altare.global/">在线体验 RepoLens ↗</a></strong> ·
+  <a href="#配置模型">配置模型</a> ·
+  <a href="#第一次拆解">第一次拆解</a><br>
+  <a href="#使用限制">使用限制</a> ·
+  <a href="#安装与启动">本地安装</a> ·
+  <a href="#常见问题">常见问题</a>
+</p>
 
 打开一个开源项目，第一步该读哪个文件？在 RepoLens 里粘贴仓库地址，模型会查看目录、搜索关键词、阅读关键代码，再用具体例子解释项目做什么、程序从哪里开始运行，以及数据如何在模块之间传递。
 
-![RepoLens 暖纸阅读首页，右侧是戴眼镜读书的小狐狸，顶部可填写 GitHub 仓库地址](docs/images/fox-home.png)
+<p align="center">
+  <img src="docs/images/fox-home.png" alt="RepoLens 暖纸阅读首页，右侧是戴眼镜读书的小狐狸，顶部可填写 GitHub 仓库地址" width="100%">
+</p>
 
 ## 在线体验
 
@@ -52,7 +76,9 @@
 
 下图用 `pallets/itsdangerous` 的示例内容展示小狐狸阅读界面。点击底部的 **架构图** 或 **调用链路** 可直接跳到对应章节。要核对模型读过哪些文件，点击报告上方的 **检索过程**。
 
-![小狐狸陪读界面，项目概览以邮箱确认链接为例，底部可切换报告章节](docs/images/fox-report.png)
+<p align="center">
+  <img src="docs/images/fox-report.png" alt="小狐狸陪读界面，项目概览以邮箱确认链接为例，底部可切换报告章节" width="100%">
+</p>
 
 ## 安装与启动
 
